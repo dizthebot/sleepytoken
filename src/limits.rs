@@ -286,9 +286,17 @@ fn clock_reset<Tz: TimeZone>(
             .first()
             .map(|t| t.with_timezone(&Local));
     }
+    let today = now.date_naive();
+    // A reset time that just passed (often the same minute) means the window is
+    // about to open, not that it opens tomorrow. Try again shortly.
+    if wall_clock(tz, today.and_time(time))
+        .last()
+        .is_some_and(|t| *t <= now && now.clone() - t.clone() < Duration::minutes(30))
+    {
+        return Some(now.with_timezone(&Local) + Duration::minutes(5));
+    }
     // The first time this clock time comes round after now: later today, or on
     // a coming date in `tz`, so a daylight-saving change keeps the clock time.
-    let today = now.date_naive();
     (0..3)
         .filter_map(|days| today.checked_add_days(chrono::Days::new(days)))
         .flat_map(|date| wall_clock(tz, date.and_time(time)))
@@ -360,6 +368,19 @@ mod tests {
         ] {
             assert!(!m.hit(reply, ExitStatus::Ok, reply.len() as u64), "{reply}");
         }
+    }
+
+    #[test]
+    fn a_reset_time_that_just_passed_means_soon_not_tomorrow() {
+        let now = Local.with_ymd_and_hms(2026, 12, 9, 1, 4, 5).unwrap();
+        let t = parse_reset("try again at 1:04 AM.", now).unwrap();
+        assert_eq!(t, now + Duration::minutes(5));
+        let now = Local.with_ymd_and_hms(2026, 12, 9, 1, 40, 0).unwrap();
+        let t = parse_reset("try again at 1:04 AM.", now).unwrap();
+        assert_eq!(t.date_naive(), now.date_naive() + Duration::days(1));
+        let now = Local.with_ymd_and_hms(2026, 12, 8, 23, 50, 0).unwrap();
+        let t = parse_reset("try again at 1:04 AM.", now).unwrap();
+        assert_eq!(t, Local.with_ymd_and_hms(2026, 12, 9, 1, 4, 0).unwrap());
     }
 
     #[test]
