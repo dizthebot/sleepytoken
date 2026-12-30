@@ -1,8 +1,10 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use chrono::{DateTime, Local, NaiveDateTime, TimeZone};
+use regex::Regex;
 
 use super::Item;
 use crate::config::Config;
@@ -130,10 +132,9 @@ pub fn todos(repos: &[PathBuf], days: u32, exclusions: &[PathBuf]) -> Vec<Item> 
                 "-n",
                 "-z",
                 "-I",
-                "-i",
                 "-E",
                 "--max-count=3",
-                "(TODO|FIXME)[:(]",
+                TODO_MARK,
             ]),
             Duration::from_secs(15),
         ) else {
@@ -192,15 +193,19 @@ pub fn todos(repos: &[PathBuf], days: u32, exclusions: &[PathBuf]) -> Vec<Item> 
     items
 }
 
+/// `TODO:` or `FIXME(` anywhere, or in lower case right after a comment sign: `addTodo(title)` and
+/// `todo: string` are code. `git grep` and `todo_text` both read it.
+const TODO_MARK: &str = r"(TODO|FIXME)[:(]|((^|[^:])//|/[*]|<!--|--|;|%|(#|[*])[[:space:]])[[:space:]]*([Tt]odo|[Ff]ixme)[:(]";
+
 /// The comment from its `TODO` or `FIXME` up to a closing `*/`, `-->`, `-}` and the like:
 /// code before or after it is not part of the idea.
 fn todo_text(line: &str) -> &str {
-    let folded = line.to_ascii_lowercase();
-    let start = ["todo:", "todo(", "fixme:", "fixme("]
-        .iter()
-        .filter_map(|mark| folded.find(mark))
-        .min()
-        .unwrap_or(0);
+    static MARK: OnceLock<Regex> = OnceLock::new();
+    let start = MARK
+        .get_or_init(|| Regex::new(TODO_MARK).unwrap())
+        .captures(line)
+        .and_then(|c| c.get(1).or_else(|| c.get(5)))
+        .map_or(0, |word| word.start());
     let text = &line[start..];
     let end = [
         "*/", "-->", "#}", "--}}", "%>", "*)", "-}", "|#", " ?>", "*@",
@@ -743,6 +748,10 @@ mod tests {
             todo_text("/* FIXME: move the grid to the new layout */"),
             "FIXME: move the grid to the new layout"
         );
+        assert_eq!(
+            todo_text("addTodo(title); // TODO: reject an empty title before saving it"),
+            "TODO: reject an empty title before saving it"
+        );
     }
 
     #[test]
@@ -769,6 +778,17 @@ mod tests {
         std::fs::write(
             repo.join("upload.py"),
             "# todo: retry the upload when the network comes back\n",
+        )
+        .unwrap();
+        std::fs::write(
+            repo.join("todos.ts"),
+            "export function addTodo(title: string, done: boolean, list: Todo[]) {\n\
+             const next = { id, todo: title, done, at: Date.now(), by: user };\n",
+        )
+        .unwrap();
+        std::fs::write(
+            repo.join("todos.css"),
+            "#todo:hover { color: red; margin: 0 auto; top: 1px }\n",
         )
         .unwrap();
         git(&repo, &["add", "."]);

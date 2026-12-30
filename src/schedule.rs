@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, bail};
-use chrono::{DateTime, Duration, Local, NaiveTime, TimeZone, Timelike};
+use chrono::{DateTime, Duration, Local, TimeZone, Timelike};
 
 use crate::util;
 
@@ -173,6 +173,7 @@ pub fn format_span(dur: Duration) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::NaiveTime;
 
     #[test]
     fn next_day_keeps_the_requested_local_clock_time() {

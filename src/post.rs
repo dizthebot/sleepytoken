@@ -39,13 +39,11 @@ impl Draft {
         if raw.trim().is_empty() {
             bail!("{} is empty", util::tilde(&path));
         }
-        let body = crate::ideas::redact(&raw);
+        let body = crate::ideas::redact(raw);
         let hidden = body.matches("[redacted]").count();
         // The draft may name its issue, and a task always does in its `TASK.md`.
         let task_md = std::fs::read_to_string(state_dir.join("TASK.md")).unwrap_or_default();
-        let url = url
-            .or_else(|| issue_in(&raw))
-            .or_else(|| issue_in(&task_md));
+        let url = url.or_else(|| issue_in(raw)).or_else(|| issue_in(&task_md));
         Ok(Draft {
             path,
             url,
