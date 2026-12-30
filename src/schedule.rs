@@ -22,8 +22,8 @@ fn next_at<Tz: TimeZone>(text: &str, now: DateTime<Tz>, what: &str) -> Result<Da
 where
     Tz::Offset: Copy,
 {
-    let time = NaiveTime::parse_from_str(text.trim(), "%H:%M")
-        .with_context(|| format!("{what} time {text:?} is not HH:MM"))?;
+    let time =
+        util::parse_hhmm(text).with_context(|| format!("{what} time {text:?} is not HH:MM"))?;
     let tz = now.timezone();
     let today = now.date_naive();
     let scheduled = tz.from_local_datetime(&today.and_time(time));
@@ -52,8 +52,8 @@ fn resolve_start_at<Tz: TimeZone>(text: &str, now: DateTime<Tz>) -> Result<DateT
 where
     Tz::Offset: Copy,
 {
-    let time = NaiveTime::parse_from_str(text.trim(), "%H:%M")
-        .with_context(|| format!("start time {text:?} is not HH:MM"))?;
+    let time =
+        util::parse_hhmm(text).with_context(|| format!("start time {text:?} is not HH:MM"))?;
     if time.hour() == now.hour() && time.minute() == now.minute() {
         return Ok(now);
     }
@@ -240,6 +240,15 @@ mod tests {
             err.to_string()
                 .starts_with("wake time \"7am\" is not HH:MM"),
             "{err}"
+        );
+        let s = Schedule::resolve(Some("8:00"), None, Some("9:00"), 90, 45, now).unwrap();
+        assert_eq!(
+            s.start_at,
+            Some(Local.with_ymd_and_hms(2026, 12, 9, 8, 0, 0).unwrap())
+        );
+        assert_eq!(
+            s.wake,
+            Local.with_ymd_and_hms(2026, 12, 9, 9, 0, 0).unwrap()
         );
     }
 

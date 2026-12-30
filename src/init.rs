@@ -44,8 +44,7 @@ impl Default for InitAnswers {
 }
 
 pub fn validate_wake(raw: &str) -> Result<NaiveTime> {
-    NaiveTime::parse_from_str(raw.trim(), "%H:%M")
-        .with_context(|| format!("wake time {raw:?} is not HH:MM"))
+    util::parse_hhmm(raw).with_context(|| format!("wake time {raw:?} is not HH:MM"))
 }
 
 /// `has_usage` is true only when the agent reports a percent left, which `reserve_percent` needs.
