@@ -180,7 +180,7 @@ pub fn parse_reset(text: &str, now: DateTime<Local>) -> Option<DateTime<Local>> 
 
     let clock = re(
         &CLOCK,
-        r"(?i)(?:resets?|reset at|try again at|available at|until)\s+(?:on\s+)?(?:at\s+)?(?:(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?,?\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)?(?:\s*\(([^()\s]+)\)|\s+([a-z]+/[a-z0-9_+\-/]+)\b|\s+(utc|gmt|[ecmp][sd]?t)(?:([+-])(\d{1,2})(?::?(\d{2}))?)?\b)?",
+        r"(?i)(?:resets?|reset at|try again at|retry at|available at|until)\s+(?:on\s+)?(?:at\s+)?(?:(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?,?\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)?(?:\s*\(([^()\s]+)\)|\s+([a-z]+/[a-z0-9_+\-/]+)\b|\s+(utc|gmt|[ecmp][sd]?t)(?:([+-])(\d{1,2})(?::?(\d{2}))?)?\b)?",
     )?;
     clock
         .captures_iter(text)
@@ -668,6 +668,8 @@ mod tests {
         let t = parse_reset("5-hour limit reached ∙ resets 12:30am", at(23, 0)).unwrap();
         assert_eq!(t, at(0, 30) + Duration::days(1));
         let t = parse_reset("try again at 3:05 PM", at(1, 0)).unwrap();
+        assert_eq!(t, at(15, 5));
+        let t = parse_reset("retry at 3:05 PM", at(1, 0)).unwrap();
         assert_eq!(t, at(15, 5));
     }
 
