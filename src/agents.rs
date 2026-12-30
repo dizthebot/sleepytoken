@@ -158,7 +158,7 @@ const BUILTINS: &[Builtin] = &[
         limits: &[
             r"(?i)reached your free grok build usage limit",
             r"(?i)grok build usage balance exhausted",
-            r"(?i)you['’]ve hit the rate limit for your plan",
+            r"(?im)^\s*(?:error:\s*)?you['’]ve hit (?:the rate limit for your plan|your team['’]s api rate limit)",
         ],
         // Grok Build writes one prompt_history.jsonl per working directory. Walking all of
         // ~/.grok would also take plugin JSON and memtrace logs as sessions.

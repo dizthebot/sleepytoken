@@ -610,9 +610,18 @@ mod tests {
         assert!(hits(
             "You’ve hit the rate limit for your plan. Upgrade your account or try again later."
         ));
+        assert!(hits(
+            "I will read the settings page first.\nError: You’ve hit the rate limit for your plan. Upgrade your account or try again later."
+        ));
+        assert!(hits(
+            "Error: You’ve hit your team’s API rate limit. Ask a team admin to purchase more credits for higher limits, or try again later."
+        ));
         assert!(!hits("Applied edit to src/main.rs"));
         assert!(!hits(
             "The onboarding now mentions a Grok Build usage limit. Tests pass."
+        ));
+        assert!(!hits(
+            "Over the quota, the API now answers 429 with `You've hit the rate limit for your plan.` Tests pass."
         ));
     }
 
