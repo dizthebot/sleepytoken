@@ -595,6 +595,28 @@ mod tests {
     }
 
     #[test]
+    fn grok_limit_messages_are_limits() {
+        let agents = crate::agents::all(&crate::config::Config::default());
+        let grok = agents.iter().find(|a| a.name == "grok").unwrap();
+        let hits =
+            |text: &str| Matcher::new(&grok.limit_patterns).hit(text, ExitStatus::Failed, 120);
+        // Grok Build 2.0 (xai-org/grok-build sampling/error.rs)
+        assert!(hits(
+            "You’ve reached your free Grok Build usage limit for now. Get SuperGrok for much higher limits, or try again later: https://grok.com/supergrok?referrer=grok-build"
+        ));
+        assert!(hits(
+            "API error (status 402 Payment Required): Grok Build usage balance exhausted"
+        ));
+        assert!(hits(
+            "You’ve hit the rate limit for your plan. Upgrade your account or try again later."
+        ));
+        assert!(!hits("Applied edit to src/main.rs"));
+        assert!(!hits(
+            "The onboarding now mentions a Grok Build usage limit. Tests pass."
+        ));
+    }
+
+    #[test]
     fn droid_runs_at_medium_autonomy() {
         let agents = crate::agents::all(&crate::config::Config::default());
         let droid = agents.iter().find(|a| a.name == "droid").unwrap();

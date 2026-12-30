@@ -286,6 +286,7 @@ fn absorb_line(line: &str, session: &mut Session) {
         || line.contains("\"USER_INPUT\"")
         || line.contains("\"PLANNER_RESPONSE\"")
         || line.contains("\"session_meta\"")
+        || line.contains("\"is_bash\"")
         || (session.cwd.is_none()
             && (line.contains("\"cwd\"") || line.contains("\"working_dir\"")));
     if !interesting || line.contains("\"isSidechain\":true") {
@@ -373,6 +374,20 @@ pub(super) fn absorb(value: &Value, session: &mut Session, depth: usize) {
     }
     match value {
         Value::Object(map) => {
+            // Grok Build's `prompt_history.jsonl`: one user turn per line, no role field.
+            if let Some(prompt) = map.get("prompt").and_then(Value::as_str)
+                && map.get("is_bash").and_then(Value::as_bool) == Some(false)
+                && map.contains_key("session_id")
+            {
+                let clean = clean_text(prompt);
+                if !clean.is_empty()
+                    && session.users.len() < 200
+                    && session.users.last() != Some(&clean)
+                {
+                    session.users.push(clean);
+                }
+                return;
+            }
             if let Some(role) = role_of(map) {
                 if let Some(Value::Object(inner)) = map.get("message")
                     && role_of(inner).is_some()
@@ -752,6 +767,18 @@ mod tests {
         let s = read_file(&write(dir.path(), "meta.jsonl", &body)).unwrap();
 
         assert_eq!(s.users, ["add a dark mode toggle to the settings page"]);
+    }
+
+    #[test]
+    fn grok_prompt_history_is_read_and_bash_lines_are_skipped() {
+        let dir = tempfile::tempdir().unwrap();
+        let body = [
+            r#"{"timestamp":"2026-12-27T07:48:00Z","session_id":"abc","prompt":"build a page that shows the kite wind forecast","is_bash":false}"#,
+            r#"{"timestamp":"2026-12-27T07:49:00Z","session_id":"abc","prompt":"ls -la","is_bash":true}"#,
+        ]
+        .join("\n");
+        let s = read_file(&write(dir.path(), "prompt_history.jsonl", &body)).unwrap();
+        assert_eq!(s.users, ["build a page that shows the kite wind forecast"]);
     }
 
     #[test]

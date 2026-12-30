@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Grok stops for the night on Grok Build's own limit copy, like `You've reached your free Grok Build usage limit for now` or `Grok Build usage balance exhausted`, and ideas come from `~/.grok/sessions/.../prompt_history.jsonl` instead of every JSON file under `~/.grok`. Before, those messages were ordinary failures, and plugin and memtrace files under `~/.grok` could be read as sessions (#5).
 - A `config.toml` that starts with a byte order mark, as PowerShell 5.1 writes UTF-8 with `Set-Content -Encoding UTF8`, still loads. Before, parsing failed on the mark.
 - `sources.skip_issues` also takes a pull request URL, like `https://github.com/me/app/pull/12`, and keeps that number out of the ideas the same way as the issue URL. Before, a pull copied from the browser was named as ignored and the issue still came up.
 - `sleepytoken post` reads an issue copied as `www.github.com`, the same host the browser uses. Before, that URL was not a target, so the draft had nowhere to go until it was edited to `github.com`.
