@@ -143,9 +143,10 @@ fn target_on<'a>(entry: &'a str, active_host: &str) -> Option<(&'a str, u64)> {
             {
                 return None;
             }
-            // A link copied from the browser may point at one comment.
+            // A link copied from the browser may point at one comment, or at a pull.
             let path = path.split(['#', '?']).next()?.trim_end_matches('/');
-            path.rsplit_once("/issues/")?
+            path.rsplit_once("/issues/")
+                .or_else(|| path.rsplit_once("/pull/"))?
         }
         None => entry.split_once('#')?,
     };
@@ -831,6 +832,8 @@ mod tests {
             " https://github.com/me/app/issues/12/ ",
             "http://www.github.com/me/app/issues/12#issuecomment-4",
             "https://github.com/me/app/issues/12?x=1",
+            "https://github.com/me/app/pull/12",
+            "https://www.github.com/me/app/pull/12#discussion_r1",
         ] {
             let skip = [entry.to_string()];
             assert!(skipped(
@@ -880,6 +883,7 @@ mod tests {
             "me/app#12",
             "A-b/c.d_e#3",
             "https://github.com/me/app/issues/12",
+            "https://github.com/me/app/pull/12",
         ]
         .map(String::from);
         assert_eq!(skip_problem(&good), None);
@@ -899,7 +903,6 @@ mod tests {
             "me/app\0#12",
             "me/..#12",
             "https://github.com/me/app",
-            "https://github.com/me/app/pull/12",
             "https://gitlab.com/me/app/issues/12",
         ] {
             let problem = skip_problem(&[bad.to_string(), "me/app#1".to_string()]);
