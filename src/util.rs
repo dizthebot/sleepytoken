@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime};
 
-use chrono::{DateTime, Local};
+use chrono::{DateTime, Local, NaiveTime};
 
 pub fn home() -> PathBuf {
     // Windows has no variable that moves the home folder, so the tests in tests/ have one of
@@ -522,6 +522,22 @@ pub fn cut(text: &str, max: usize) -> String {
     out
 }
 
+/// `HH:MM` or `H:MM`, as people write `8:00` in the config as well as `08:00`. `7am` is not one.
+pub fn parse_hhmm(text: &str) -> Option<NaiveTime> {
+    let text = text.trim();
+    let (hour, minute) = text.split_once(':')?;
+    if hour.is_empty()
+        || hour.len() > 2
+        || minute.len() != 2
+        || !hour.bytes().all(|b| b.is_ascii_digit())
+        || !minute.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+
+    NaiveTime::from_hms_opt(hour.parse().ok()?, minute.parse().ok()?, 0)
+}
+
 /// Parses one or more number+unit pairs such as `90m`, `6H`, `1h30m`, `1.5h` or `2hours`. A total of zero
 /// (`0m`, `0h0m`) is `None`: no night is that short.
 pub fn parse_duration(text: &str) -> Option<Duration> {
@@ -931,6 +947,16 @@ mod tests {
             format!("{}s", "x".repeat(39))
         );
         assert_eq!(slug("   "), "task");
+    }
+
+    #[test]
+    fn hhmm_accepts_one_digit_hours() {
+        assert_eq!(parse_hhmm("8:00"), NaiveTime::from_hms_opt(8, 0, 0));
+        assert_eq!(parse_hhmm("08:00"), NaiveTime::from_hms_opt(8, 0, 0));
+        assert_eq!(parse_hhmm(" 7:30 "), NaiveTime::from_hms_opt(7, 30, 0));
+        assert_eq!(parse_hhmm("7am"), None);
+        assert_eq!(parse_hhmm("8:0"), None);
+        assert_eq!(parse_hhmm("24:00"), None);
     }
 
     #[test]
