@@ -34,6 +34,8 @@ impl Draft {
                 util::tilde(state_dir)
             )
         })?;
+        // PowerShell 5.1's `Set-Content -Encoding UTF8` puts a byte order mark first.
+        let raw = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
         if raw.trim().is_empty() {
             bail!("{} is empty", util::tilde(&path));
         }
@@ -239,6 +241,15 @@ mod tests {
             .as_deref(),
             Some("https://github.com/acme/api/issues/7")
         );
+    }
+
+    #[test]
+    fn a_draft_that_starts_with_a_byte_order_mark_still_reads() {
+        let dir = tempfile::tempdir().unwrap();
+        write_draft(dir.path(), "\u{feff}Done, see the notes.\n").unwrap();
+        let draft = Draft::read(dir.path(), None).unwrap();
+        assert_eq!(draft.body, "Done, see the notes.\n");
+        assert!(!draft.body.starts_with('\u{feff}'));
     }
 
     #[test]
