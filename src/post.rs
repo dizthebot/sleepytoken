@@ -76,6 +76,7 @@ pub fn parse_issue(url: &str) -> Option<String> {
         .strip_prefix("https://github.com/")
         .or_else(|| url.trim().strip_prefix("http://github.com/"))?;
     let rest = rest.split(['?', '#']).next().unwrap_or(rest);
+    let rest = rest.trim_end_matches('/');
     let mut parts = rest.split('/');
     let owner = parts.next()?;
     let repo = parts.next()?.trim_end_matches(".git");
@@ -184,6 +185,10 @@ mod tests {
         );
         assert_eq!(
             parse_issue("https://github.com/acme/api/issues/12?x=1").as_deref(),
+            Some("https://github.com/acme/api/issues/12")
+        );
+        assert_eq!(
+            parse_issue("https://github.com/acme/api/issues/12/").as_deref(),
             Some("https://github.com/acme/api/issues/12")
         );
         // A repository, a blob, another host and a missing number are not comments to post.
