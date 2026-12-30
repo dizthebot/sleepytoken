@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -10,6 +11,7 @@ use walkdir::WalkDir;
 use super::{Item, git_root, opencode};
 use crate::agents::Agent;
 use crate::ideas;
+use crate::serve::percent_decode;
 use crate::util;
 
 #[derive(Debug, Default)]
@@ -88,6 +90,12 @@ pub(super) fn read_agent_with(
             }
             if path.extension().is_some_and(|e| e == "db") {
                 let (more, n) = db_items(&agent.name, path, goose_db(path, days), skip_under);
+                items.extend(more);
+                files += n;
+                continue;
+            }
+            if path.ends_with("prompt_history.jsonl") {
+                let (more, n) = db_items(&agent.name, path, grok_history(path, days), skip_under);
                 items.extend(more);
                 files += n;
                 continue;
@@ -254,6 +262,60 @@ fn parse_goose_rows(raw: &str) -> Vec<(DateTime<Local>, Session)> {
     out
 }
 
+fn grok_history(path: &Path, days: u32) -> Vec<(DateTime<Local>, Session)> {
+    let Ok(file) = std::fs::File::open(path) else {
+        return Vec::new();
+    };
+    let since = Local::now().timestamp() - i64::from(days) * 86_400;
+    let cwd = path.parent().and_then(grok_cwd);
+    let mut sessions: BTreeMap<String, (DateTime<Local>, Session)> = BTreeMap::new();
+    for line in BufReader::new(file).split(b'\n').map_while(Result::ok) {
+        let Ok(row) = serde_json::from_slice::<Value>(&line) else {
+            continue;
+        };
+        let at = row["timestamp"]
+            .as_str()
+            .and_then(|t| DateTime::parse_from_rfc3339(t).ok())
+            .map(|t| t.with_timezone(&Local))
+            .filter(|t| t.timestamp() >= since);
+        let (Some(at), Some(id)) = (at, row["session_id"].as_str()) else {
+            continue;
+        };
+        if row["is_bash"] == true {
+            continue;
+        }
+        let (when, session) = sessions.entry(id.to_string()).or_insert_with(|| {
+            let session = Session {
+                cwd: cwd.clone(),
+                ..Session::default()
+            };
+            (at, session)
+        });
+        *when = (*when).max(at);
+        absorb(
+            &serde_json::json!({ "role": "user", "content": row["prompt"] }),
+            session,
+            0,
+        );
+    }
+    let mut out: Vec<(DateTime<Local>, Session)> = sessions
+        .into_values()
+        .filter(|(_, s)| !s.users.is_empty() && !s.scripted)
+        .collect();
+    out.sort_by_key(|(when, _)| std::cmp::Reverse(*when));
+    out
+}
+
+fn grok_cwd(folder: &Path) -> Option<PathBuf> {
+    let name = PathBuf::from(percent_decode(folder.file_name()?.to_str()?));
+    if name.has_root() {
+        return Some(name);
+    }
+    std::fs::read_to_string(folder.join(".cwd"))
+        .ok()
+        .map(PathBuf::from)
+}
+
 pub fn read_file(path: &Path) -> Option<Session> {
     let mut session = Session::default();
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
@@ -286,7 +348,6 @@ fn absorb_line(line: &str, session: &mut Session) {
         || line.contains("\"USER_INPUT\"")
         || line.contains("\"PLANNER_RESPONSE\"")
         || line.contains("\"session_meta\"")
-        || line.contains("\"is_bash\"")
         || (session.cwd.is_none()
             && (line.contains("\"cwd\"") || line.contains("\"working_dir\"")));
     if !interesting || line.contains("\"isSidechain\":true") {
@@ -374,20 +435,6 @@ pub(super) fn absorb(value: &Value, session: &mut Session, depth: usize) {
     }
     match value {
         Value::Object(map) => {
-            // Grok Build's `prompt_history.jsonl`: one user turn per line, no role field.
-            if let Some(prompt) = map.get("prompt").and_then(Value::as_str)
-                && map.get("is_bash").and_then(Value::as_bool) == Some(false)
-                && map.contains_key("session_id")
-            {
-                let clean = clean_text(prompt);
-                if !clean.is_empty()
-                    && session.users.len() < 200
-                    && session.users.last() != Some(&clean)
-                {
-                    session.users.push(clean);
-                }
-                return;
-            }
             if let Some(role) = role_of(map) {
                 if let Some(Value::Object(inner)) = map.get("message")
                     && role_of(inner).is_some()
@@ -769,16 +816,101 @@ mod tests {
         assert_eq!(s.users, ["add a dark mode toggle to the settings page"]);
     }
 
+    fn grok_line(session: &str, days_ago: i64, prompt: &str, is_bash: bool) -> String {
+        let at = Local::now() - chrono::Duration::days(days_ago);
+        serde_json::json!({
+            "timestamp": at.to_rfc3339(),
+            "session_id": session,
+            "prompt": prompt,
+            "is_bash": is_bash,
+        })
+        .to_string()
+    }
+
+    fn read_grok(root: &Path) -> (Vec<Item>, usize) {
+        let mut grok = crate::agents::all(&crate::config::Config::default())
+            .into_iter()
+            .find(|a| a.name == "grok")
+            .unwrap();
+        grok.sessions[0].dir = root.join("sessions").display().to_string();
+        let (items, files, _) = read_agent(&grok, 21, &root.join("nights"));
+        (items, files)
+    }
+
     #[test]
-    fn grok_prompt_history_is_read_and_bash_lines_are_skipped() {
-        let dir = tempfile::tempdir().unwrap();
-        let body = [
-            r#"{"timestamp":"2026-12-27T07:48:00Z","session_id":"abc","prompt":"build a page that shows the kite wind forecast","is_bash":false}"#,
-            r#"{"timestamp":"2026-12-27T07:49:00Z","session_id":"abc","prompt":"ls -la","is_bash":true}"#,
-        ]
-        .join("\n");
-        let s = read_file(&write(dir.path(), "prompt_history.jsonl", &body)).unwrap();
-        assert_eq!(s.users, ["build a page that shows the kite wind forecast"]);
+    fn grok_prompt_history_is_read_session_by_session() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("sessions").join("%2Fhome%2Fme%2Fapp");
+        std::fs::create_dir_all(&folder).unwrap();
+        let mut lines = vec![grok_line(
+            "old",
+            40,
+            "an idea from last month that is out of the window",
+            false,
+        )];
+        for n in 0..250 {
+            lines.push(grok_line(
+                "long",
+                3,
+                &format!("rename the settings field number {n}"),
+                false,
+            ));
+        }
+        lines.push(grok_line("new", 0, "cargo test --all-features", true));
+        lines.push(grok_line(
+            "new",
+            0,
+            "build a page that shows the kite wind forecast",
+            false,
+        ));
+        lines.push(grok_line("long", 0, "and now rename the last field", false));
+        write(&folder, "prompt_history.jsonl", &lines.join("\n"));
+
+        let (items, files) = read_grok(root.path());
+
+        assert_eq!(files, 2);
+        let mut asked: Vec<&str> = items.iter().map(|i| i.text.as_str()).collect();
+        asked.sort_unstable();
+        assert_eq!(
+            asked,
+            [
+                "build a page that shows the kite wind forecast",
+                "rename the settings field number 0"
+            ]
+        );
+    }
+
+    #[test]
+    fn grok_runs_of_a_night_are_not_read_as_requests() {
+        let root = tempfile::tempdir().unwrap();
+        let app = root.path().join("sessions").join("%2Fhome%2Fme%2Fapp");
+        let task = root.path().join("sessions").join("task-0123456789abcdef");
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::create_dir_all(&task).unwrap();
+        let night = format!("Read TASK.md.\n\n{}", crate::prompts::RULES);
+        let lines = [
+            grok_line("night", 1, &night, false),
+            grok_line(
+                "mine",
+                0,
+                "add a dark mode toggle to the settings page",
+                false,
+            ),
+        ];
+        write(&app, "prompt_history.jsonl", &lines.join("\n"));
+        let nights = root.path().join("nights").join("2026-12-30").join("task");
+        write(&task, ".cwd", &nights.display().to_string());
+        write(
+            &task,
+            "prompt_history.jsonl",
+            &grok_line("other", 0, "write the summary of this task", false),
+        );
+
+        let (items, files) = read_grok(root.path());
+
+        assert_eq!(files, 1);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].text, "add a dark mode toggle to the settings page");
     }
 
     #[test]
