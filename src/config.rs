@@ -172,7 +172,9 @@ impl Config {
         }
         let text = std::fs::read_to_string(&path)
             .with_context(|| format!("reading {}", path.display()))?;
-        toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))
+        // PowerShell 5.1's `Set-Content -Encoding UTF8` puts a byte order mark first.
+        let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+        toml::from_str(text).with_context(|| format!("parsing {}", path.display()))
     }
 
     pub fn out_dir(&self) -> PathBuf {
@@ -364,5 +366,14 @@ stop = "typo"
         );
         let empty_bin: Config = toml::from_str("[stops.go]\ncommand = [\"  \"]\n").unwrap();
         assert!(empty_bin.check_stops().is_err());
+    }
+
+    #[test]
+    fn a_config_that_starts_with_a_byte_order_mark_still_loads() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, "\u{feff}wake = \"07:30\"\n").unwrap();
+        let cfg = Config::load(Some(&path)).unwrap();
+        assert_eq!(cfg.wake.as_deref(), Some("07:30"));
     }
 }
