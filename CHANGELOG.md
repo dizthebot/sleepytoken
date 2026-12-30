@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- TODO comments written `todo:` or `fixme:` are ideas, as `TODO:` already is. Before, git grep was case-sensitive, so a Python or JavaScript note in lowercase never came up.
 - *Guessed answers* in the morning report keep a number that belongs to the question, like `### 2FA or passwords?`. Before, it was taken for the question's own number and the report said `FA or passwords?`.
 - A run that ends because the network is down is not a failure any more: the night says `offline · retrying at 02:45`, the task goes back in the queue and the agent tries again after 5 minutes, also when it was picking work. The report says `could not reach the network` for an agent that was offline at the end. Before, three such runs, about a minute, stopped each agent for the night and gave up its task (#678).
 - Aider takes part only when it has a model or an API key: a key like `OPENAI_API_KEY`, `AIDER_MODEL`, a `~/.aider.conf.yml`, or `--model` in its `command`. Without one the night leaves it out, `status`, the page, the log and the report say what to set, and a night with no other agent does not start. Before, every aider run and pick opened a browser to log in and waited there for up to 5 minutes (#673).

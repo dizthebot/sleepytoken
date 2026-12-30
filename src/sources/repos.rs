@@ -129,6 +129,7 @@ pub fn todos(repos: &[PathBuf], days: u32, exclusions: &[PathBuf]) -> Vec<Item> 
                 "-n",
                 "-z",
                 "-I",
+                "-i",
                 "-E",
                 "--max-count=3",
                 "(TODO|FIXME)[:(]",
@@ -193,9 +194,10 @@ pub fn todos(repos: &[PathBuf], days: u32, exclusions: &[PathBuf]) -> Vec<Item> 
 /// The comment from its `TODO` or `FIXME` up to a closing `*/`, `-->`, `-}` and the like:
 /// code before or after it is not part of the idea.
 fn todo_text(line: &str) -> &str {
-    let start = ["TODO:", "TODO(", "FIXME:", "FIXME("]
+    let folded = line.to_ascii_lowercase();
+    let start = ["todo:", "todo(", "fixme:", "fixme("]
         .iter()
-        .filter_map(|mark| line.find(mark))
+        .filter_map(|mark| folded.find(mark))
         .min()
         .unwrap_or(0);
     let text = &line[start..];
@@ -728,6 +730,51 @@ mod tests {
         assert_eq!(
             todo_text("(* TODO: handle the empty list case in the parser *)"),
             "TODO: handle the empty list case in the parser"
+        );
+        assert_eq!(
+            todo_text("x = 1; # todo: retry the upload when the network comes back"),
+            "todo: retry the upload when the network comes back"
+        );
+        assert_eq!(
+            todo_text("/* FIXME: move the grid to the new layout */"),
+            "FIXME: move the grid to the new layout"
+        );
+    }
+
+    #[test]
+    fn todos_find_a_lowercase_todo_comment() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path().join("app");
+        std::fs::create_dir_all(&repo).unwrap();
+        let git = |dir: &Path, args: &[&str]| {
+            let output = Command::new("git")
+                .current_dir(dir)
+                .args(["-c", "user.name=Test", "-c", "user.email=test@example.com"])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        };
+        git(&repo, &["init"]);
+        git(&repo, &["config", "user.email", "test@example.com"]);
+        git(&repo, &["config", "user.name", "Test"]);
+        std::fs::write(
+            repo.join("upload.py"),
+            "# todo: retry the upload when the network comes back\n",
+        )
+        .unwrap();
+        git(&repo, &["add", "."]);
+        git(&repo, &["commit", "-m", "init"]);
+        let found = todos(std::slice::from_ref(&repo), 7, &[]);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].location.ends_with("upload.py:1"), "{found:?}");
+        assert_eq!(
+            found[0].text,
+            "todo: retry the upload when the network comes back"
         );
     }
 
