@@ -153,8 +153,16 @@ const BUILTINS: &[Builtin] = &[
     Builtin {
         name: "grok",
         command: &["grok", "-p", "{prompt}"],
-        limits: &[],
-        sessions: &[("~/.grok", &["json", "jsonl"], None)],
+        // Grok Build (xai-org/grok-build sampling/error.rs). vibe-kit grok-cli has no documented
+        // limit string; a 402/429 from Grok Build still prints these.
+        limits: &[
+            r"(?i)reached your free grok build usage limit",
+            r"(?i)grok build usage balance exhausted",
+            r"(?i)you['’]ve hit the rate limit for your plan",
+        ],
+        // Grok Build writes one prompt_history.jsonl per working directory. Walking all of
+        // ~/.grok would also take plugin JSON and memtrace logs as sessions.
+        sessions: &[("~/.grok/sessions", &["jsonl"], Some("prompt_history.jsonl"))],
         usage: UsageKind::None,
     },
     Builtin {
@@ -963,6 +971,12 @@ command = ["/bin/echo"]
         grok.path = None;
         let prompt = "two words\nnext line";
         assert_eq!(grok.argv(prompt), ["grok", "-p", prompt]);
+        assert_eq!(grok.sessions[0].dir, "~/.grok/sessions");
+        assert_eq!(
+            grok.sessions[0].contains.as_deref(),
+            Some("prompt_history.jsonl")
+        );
+        assert!(!grok.limit_patterns.is_empty());
     }
 
     #[test]
