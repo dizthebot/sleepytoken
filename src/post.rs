@@ -55,26 +55,41 @@ impl Draft {
 
 /// The first GitHub issue or pull request URL in `text`, as a task's `TASK.md` quotes it.
 pub fn issue_in(text: &str) -> Option<String> {
-    for (at, _) in text.match_indices("https://github.com/") {
-        let rest = &text[at..];
-        let end = rest
-            .find(|c: char| c.is_whitespace() || matches!(c, ')' | ']' | '>' | '"' | '\'' | '`'))
-            .unwrap_or(rest.len());
-        // A URL at the end of a sentence keeps its full stop out of the target.
-        let url = rest[..end].trim_end_matches([',', '.', ';', ':', '!', '?']);
-        if let Some(url) = parse_issue(url) {
-            return Some(url);
+    let mut found: Option<(usize, String)> = None;
+    for mark in [
+        "https://github.com/",
+        "http://github.com/",
+        "https://www.github.com/",
+        "http://www.github.com/",
+    ] {
+        for (at, _) in text.match_indices(mark) {
+            let rest = &text[at..];
+            let end = rest
+                .find(|c: char| {
+                    c.is_whitespace() || matches!(c, ')' | ']' | '>' | '"' | '\'' | '`')
+                })
+                .unwrap_or(rest.len());
+            // A URL at the end of a sentence keeps its full stop out of the target.
+            let url = rest[..end].trim_end_matches([',', '.', ';', ':', '!', '?']);
+            let Some(url) = parse_issue(url) else {
+                continue;
+            };
+            if found.as_ref().is_none_or(|(pos, _)| at < *pos) {
+                found = Some((at, url));
+            }
         }
     }
-    None
+    found.map(|(_, url)| url)
 }
 
 /// A GitHub issue URL in the one shape `gh issue comment` takes, without query or fragment.
 pub fn parse_issue(url: &str) -> Option<String> {
+    let url = url.trim();
     let rest = url
-        .trim()
         .strip_prefix("https://github.com/")
-        .or_else(|| url.trim().strip_prefix("http://github.com/"))?;
+        .or_else(|| url.strip_prefix("http://github.com/"))
+        .or_else(|| url.strip_prefix("https://www.github.com/"))
+        .or_else(|| url.strip_prefix("http://www.github.com/"))?;
     let rest = rest.split(['?', '#']).next().unwrap_or(rest);
     let mut parts = rest.split('/');
     let owner = parts.next()?;
@@ -186,6 +201,14 @@ mod tests {
             parse_issue("https://github.com/acme/api/issues/12?x=1").as_deref(),
             Some("https://github.com/acme/api/issues/12")
         );
+        assert_eq!(
+            parse_issue("https://www.github.com/acme/api/issues/12").as_deref(),
+            Some("https://github.com/acme/api/issues/12")
+        );
+        assert_eq!(
+            parse_issue("http://www.github.com/acme/api/pull/9#discussion").as_deref(),
+            Some("https://github.com/acme/api/pull/9")
+        );
         // A repository, a blob, another host and a missing number are not comments to post.
         for no in [
             "https://github.com/acme/api",
@@ -213,6 +236,11 @@ mod tests {
             Some("https://github.com/acme/api/pull/77")
         );
         assert_eq!(issue_in("no links here"), None);
+        let www = "see (https://www.github.com/acme/web/issues/451) first.";
+        assert_eq!(
+            issue_in(www).as_deref(),
+            Some("https://github.com/acme/web/issues/451")
+        );
     }
 
     #[test]
