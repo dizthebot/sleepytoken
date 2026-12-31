@@ -148,7 +148,22 @@ fn target_on<'a>(entry: &'a str, active_host: &str) -> Option<(&'a str, u64)> {
             path.rsplit_once("/issues/")
                 .or_else(|| path.rsplit_once("/pull/"))?
         }
-        None => entry.split_once('#')?,
+        None => {
+            let (host, path) = entry.split_once('/').unwrap_or(("", ""));
+            if host.contains('.')
+                && (host.eq_ignore_ascii_case("github.com")
+                    || host.eq_ignore_ascii_case("www.github.com"))
+            {
+                if !active_host.eq_ignore_ascii_case("github.com") {
+                    return None;
+                }
+                let path = path.split(['#', '?']).next()?.trim_end_matches('/');
+                path.rsplit_once("/issues/")
+                    .or_else(|| path.rsplit_once("/pull/"))?
+            } else {
+                entry.split_once('#')?
+            }
+        }
     };
     let (owner, name) = repo.split_once('/')?;
     let part = |p: &str| {
@@ -834,6 +849,8 @@ mod tests {
             "https://github.com/me/app/issues/12?x=1",
             "https://github.com/me/app/pull/12",
             "https://www.github.com/me/app/pull/12#discussion_r1",
+            "github.com/me/app/issues/12",
+            "www.github.com/me/app/pull/12",
         ] {
             let skip = [entry.to_string()];
             assert!(skipped(
@@ -884,6 +901,7 @@ mod tests {
             "A-b/c.d_e#3",
             "https://github.com/me/app/issues/12",
             "https://github.com/me/app/pull/12",
+            "github.com/me/app/issues/12",
         ]
         .map(String::from);
         assert_eq!(skip_problem(&good), None);
