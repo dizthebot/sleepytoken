@@ -14,7 +14,7 @@
   "bin": {
     "sleepytoken": "bin/sleepytoken.js"
   },
-  "files": ["bin", "binaries"],
+  "files": ["bin", "binaries", "LICENSE-OFL.txt"],
   "engines": {
     "node": ">=18"
   }

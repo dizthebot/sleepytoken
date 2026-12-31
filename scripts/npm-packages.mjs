@@ -39,5 +39,6 @@ pkg.version = version
 fs.writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify(pkg, null, 2) + '\n')
 fs.copyFileSync(path.join(root, 'README.md'), path.join(pkgDir, 'README.md'))
 fs.copyFileSync(path.join(root, 'LICENSE'), path.join(pkgDir, 'LICENSE'))
+fs.copyFileSync(path.join(root, 'assets/fonts/OFL.txt'), path.join(pkgDir, 'LICENSE-OFL.txt'))
 
 console.log(pkgDir)
