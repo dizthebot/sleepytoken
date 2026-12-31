@@ -126,6 +126,17 @@ impl Faces {
         units as f32 * size / f32::from(face.units_per_em())
     }
 
+    fn fitting(&self, style: Style, size: f32, text: &str, max: f32) -> usize {
+        let mut width = 0.0;
+        for (at, c) in text.char_indices() {
+            width += self.width(style, size, c.encode_utf8(&mut [0; 4]));
+            if width > max {
+                return at;
+            }
+        }
+        text.len()
+    }
+
     /// `text` as lines no wider than `max`: broken at spaces, a long path after a separator,
     /// and anything still too long between characters.
     fn wrap(&self, style: Style, size: f32, text: &str, max: f32) -> Vec<String> {
@@ -148,14 +159,11 @@ impl Faces {
                 lines.push(std::mem::take(&mut line));
             }
             line.clear();
-            let mut rest = word.to_string();
-            while !fits(&rest) {
-                let mut end = 0;
-                for (at, c) in rest.char_indices() {
-                    if !fits(&rest[..at + c.len_utf8()]) {
-                        break;
-                    }
-                    end = at + c.len_utf8();
+            let mut rest = word;
+            loop {
+                let end = self.fitting(style, size, rest, max);
+                if end == rest.len() {
+                    break;
                 }
                 // At least one character, so this ends however narrow `max` is.
                 let end = end.max(rest.chars().next().map_or(0, char::len_utf8));
@@ -165,9 +173,9 @@ impl Faces {
                     .filter(|at| *at > end / 2)
                     .unwrap_or(end);
                 lines.push(rest[..end].to_string());
-                rest.drain(..end);
+                rest = &rest[end..];
             }
-            line = rest;
+            line = rest.to_string();
         }
         if !line.is_empty() || lines.is_empty() {
             lines.push(line);
@@ -860,6 +868,20 @@ mod tests {
         data.agents[0].state = "stopped by stop condition ".repeat(12);
         let pages = layout(&data).unwrap();
         assert!(pages.len() > 2);
+        assert_inside_the_page(&pages);
+    }
+
+    #[test]
+    fn a_long_line_without_spaces_is_laid_out_quickly() {
+        let mut long = task("Menu bar moon", "done");
+        long.summary = Some(format!(
+            "![screenshot](data:image/png;base64,{})",
+            "iVBORw0KGgo".repeat(6_000)
+        ));
+        let data = night(vec![long]);
+        let started = std::time::Instant::now();
+        let pages = layout(&data).unwrap();
+        assert!(started.elapsed() < std::time::Duration::from_secs(10));
         assert_inside_the_page(&pages);
     }
 
