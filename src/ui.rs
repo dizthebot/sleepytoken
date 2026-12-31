@@ -82,18 +82,43 @@ pub fn shown(t: &str) -> String {
     }
 }
 
+/// The visible text of `t`: colour and cursor codes (CSI), hyperlinks and titles
+/// (OSC, and the other string sequences), and charset switches are dropped whole,
+/// so a sequence that carries letters of its own, like a link's address, does not
+/// end early and eat the text after it.
 pub(crate) fn strip_ansi(t: &str) -> String {
     let mut out = String::with_capacity(t.len());
     let mut chars = t.chars();
     while let Some(c) = chars.next() {
-        if c == '\x1b' {
-            for c in chars.by_ref() {
-                if c.is_ascii_alphabetic() {
-                    break;
+        if c != '\x1b' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            // CSI: parameter and intermediate bytes, then one final byte.
+            Some('[') => {
+                for c in chars.by_ref() {
+                    if ('@'..='~').contains(&c) {
+                        break;
+                    }
                 }
             }
-        } else {
-            out.push(c);
+            // OSC and the other string sequences run to BEL or ST (ESC followed by a backslash).
+            Some(']' | 'P' | 'X' | '^' | '_') => {
+                let mut prev = '\0';
+                for c in chars.by_ref() {
+                    if c == '\x07' || (prev == '\x1b' && c == '\\') {
+                        break;
+                    }
+                    prev = c;
+                }
+            }
+            // A charset switch names one more character.
+            Some('(' | ')' | '*' | '+') => {
+                chars.next();
+            }
+            // Any other escape is two characters, or a trailing ESC on its own.
+            _ => {}
         }
     }
     out
@@ -166,6 +191,21 @@ pub fn fail(text: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn strip_ansi_keeps_the_visible_text() {
+        assert_eq!(strip_ansi("\x1b[31mred\x1b[0m"), "red");
+        assert_eq!(strip_ansi("\x1b[?25lshown"), "shown");
+        // An OSC 8 hyperlink: the address and the ST carry letters of their own.
+        assert_eq!(
+            strip_ansi("\x1b]8;;https://example.com\x1b\\link\x1b]8;;\x1b\\ done"),
+            "link done"
+        );
+        // An OSC title ends at BEL.
+        assert_eq!(strip_ansi("\x1b]0;My Title\x07hello"), "hello");
+        assert_eq!(strip_ansi("\x1b(Bhello"), "hello");
+        assert_eq!(strip_ansi("plain"), "plain");
+    }
 
     #[test]
     fn empty_no_color_does_not_count() {
