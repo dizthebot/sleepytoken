@@ -188,7 +188,15 @@ impl Faces {
     fn command(&self, text: &str, max: f32) -> (f32, Vec<String>) {
         let text = self.clean(Style::Mono, text);
         // A shell reads on after `&&`, so each half gets a line of its own.
-        let parts: Vec<&str> = text.split_inclusive(" && ").map(str::trim_end).collect();
+        let mut parts = Vec::new();
+        let mut start = 0;
+        for (at, and) in text.match_indices(" && ") {
+            if open_quote(&text[start..at]).is_none() {
+                parts.push(text[start..at + and.len()].trim_end());
+                start = at + and.len();
+            }
+        }
+        parts.push(&text[start..]);
         let widest = |size| {
             parts
                 .iter()
@@ -200,10 +208,11 @@ impl Faces {
             size -= 0.5;
         }
         let mark = if cfg!(windows) { "`" } else { "\\" };
-        let room = max - self.width(Style::Mono, size, " \\");
+        let room = max - self.width(Style::Mono, size, "'' \\");
         let mut lines = Vec::new();
         for part in parts {
             let mut rest = part;
+            let mut quote = "";
             while self.width(Style::Mono, size, rest) > max * 0.98 {
                 let mut end = 0;
                 for (at, c) in rest.char_indices() {
@@ -220,13 +229,39 @@ impl Faces {
                     .map(|at| at + 1)
                     .filter(|at| *at > 0)
                     .unwrap_or(end);
-                lines.push(format!("{}{mark}", &rest[..end]));
+                let opened = quote;
+                let open = open_quote(&part[..part.len() - rest.len() + end]);
+                let end = if open == Some('\\') { end - 1 } else { end };
+                quote = if open == Some('\'') && !cfg!(windows) {
+                    "'"
+                } else {
+                    ""
+                };
+                lines.push(format!("{opened}{}{quote}{mark}", &rest[..end]));
                 rest = &rest[end..];
             }
-            lines.push(rest.to_string());
+            lines.push(format!("{quote}{rest}"));
         }
         (size, lines)
     }
+}
+
+fn open_quote(text: &str) -> Option<char> {
+    let mut open = None;
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        match (c, open) {
+            ('\\', None | Some('"')) if !cfg!(windows) => {
+                if chars.next().is_none() {
+                    return Some('\\');
+                }
+            }
+            ('\'' | '"', None) => open = Some(c),
+            (c, Some(quote)) if c == quote => open = None,
+            _ => {}
+        }
+    }
+    open
 }
 
 /// The pages being filled, top to bottom.
@@ -897,6 +932,36 @@ mod tests {
             .map(|l| l.strip_suffix(mark).unwrap_or(l))
             .collect();
         assert_eq!(joined, command);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_shell_reads_a_wrapped_command_as_the_command() {
+        let faces = Faces::load().unwrap();
+        let words = |command: &str| {
+            let script = command.replace("git ", "printf '<%s>' ");
+            let out = std::process::Command::new("sh")
+                .args(["-c", &script])
+                .output()
+                .unwrap();
+            String::from_utf8(out.stdout).unwrap()
+        };
+        let spaces = "My Projects/".repeat(20);
+        let quotes = "o'\\''neil/".repeat(40);
+        let mut commands = vec![
+            format!(
+                "git -C '/work/{spaces}' worktree remove '/n/{spaces}' && git -C '/work/{spaces}' branch -D b"
+            ),
+            "git -C '/work/one && two' log b".to_string(),
+            format!("git pin \"continue /work/{spaces}one && two\""),
+        ];
+        for pad in 0..12 {
+            commands.push(format!("git -C '/{}{quotes}' log b", "x".repeat(pad)));
+        }
+        for command in commands {
+            let (_, lines) = faces.command(&command, INNER);
+            assert_eq!(words(&lines.join("\n")), words(&command), "{lines:?}");
+        }
     }
 
     #[test]
