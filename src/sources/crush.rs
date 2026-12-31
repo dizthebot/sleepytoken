@@ -74,23 +74,25 @@ pub fn databases(
     env: &impl Fn(&str) -> Option<String>,
     home: &Path,
 ) -> Result<Vec<(PathBuf, Option<PathBuf>)>> {
-    let listed = projects(&data_dir(env, home))?;
-    let real = |dir: &Path| {
-        let db = dir.join("crush.db");
-        std::fs::canonicalize(&db).unwrap_or(db)
-    };
+    let listed: Vec<_> = projects(&data_dir(env, home))?
+        .into_iter()
+        .map(|(path, dir)| {
+            let db = dir.join("crush.db");
+            let same = std::fs::canonicalize(&db).unwrap_or(db);
+            (path, dir, same)
+        })
+        .collect();
     let mut seen = HashSet::new();
     let mut found = Vec::new();
-    for (_, dir) in &listed {
+    for (_, dir, same) in &listed {
         let db = dir.join("crush.db");
-        let same = real(dir);
-        if !db.is_file() || !seen.insert(same.clone()) {
+        if !db.is_file() || !seen.insert(same) {
             continue;
         }
         let users: Vec<&PathBuf> = listed
             .iter()
-            .filter(|(_, d)| real(d) == same)
-            .map(|(path, _)| path)
+            .filter(|(_, _, db)| db == same)
+            .map(|(path, _, _)| path)
             .collect();
         let cwd = users
             .iter()
