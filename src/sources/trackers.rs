@@ -151,6 +151,8 @@ fn target_on<'a>(entry: &'a str, active_host: &str) -> Option<(&'a str, u64)> {
         None => entry.split_once('#')?,
     };
     let (owner, name) = repo.split_once('/')?;
+    let name = name.trim_end_matches(".git");
+    let repo = &repo[..owner.len() + 1 + name.len()];
     let part = |p: &str| {
         !matches!(p, "" | "." | "..")
             && p.chars()
@@ -826,6 +828,8 @@ mod tests {
         let skipped = |url: &str, skip: &[String]| super::skipped_on(url, skip, "github.com");
         for entry in [
             "Me/app#12",
+            "me/app.git#12",
+            "https://github.com/me/app.git/issues/12",
             "HTTPS://WWW.GITHUB.COM/me/app/issues/12",
             " me/app#12 ",
             "https://github.com/Me/app/issues/12",
