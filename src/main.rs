@@ -493,10 +493,8 @@ fn real_main(cli: Cli) -> Result<()> {
             for (name, msg) in &rejected {
                 ui::safe_println!("  {} {}", ui::bold(&format!("{name:<8}")), ui::amber(msg));
             }
-            for agent in agents::with_disabled(&cfg)
-                .into_iter()
-                .filter(|a| listed(a))
-            {
+            let every = agents::with_disabled(&cfg);
+            for agent in every.iter().filter(|a| listed(a)) {
                 if agents::is_disabled(&cfg, &agent.name) {
                     ui::safe_println!(
                         "  {} {}",
@@ -509,20 +507,20 @@ fn real_main(cli: Cli) -> Result<()> {
                     ui::safe_println!(
                         "  {} {}",
                         ui::dim(&format!("{:<8}", agent.name)),
-                        ui::dim("not installed")
+                        ui::dim(agents::missing_note(agent, &every))
                     );
                     continue;
                 }
                 ui::safe_print!("  {} ", ui::bold(&format!("{:<8}", agent.name)));
                 if let Some(problem) =
-                    agents::setup_problem(&agent, |k| std::env::var(k).ok(), &util::home())
+                    agents::setup_problem(agent, |k| std::env::var(k).ok(), &util::home())
                 {
                     ui::safe_println!("{}", ui::amber(problem));
                     continue;
                 }
                 let _ = std::io::stdout().flush();
-                let usage = usage::read(&agent);
-                ui::safe_println!("{}", night::usage_line(&agent, &usage));
+                let usage = usage::read(agent);
+                ui::safe_println!("{}", night::usage_line(agent, &usage));
             }
             let queued = std::fs::read_to_string(night::queue_path()).unwrap_or_default();
             let n = tasks::queue_items(&queued).len();
@@ -810,7 +808,8 @@ pub(crate) fn pin_from_page(text: &str, repo: Option<&str>) -> Result<PinOutcome
 pub(crate) fn status_json(cfg: &config::Config) -> serde_json::Value {
     let rejected = agents::account_problems(cfg, |k| std::env::var(k).ok());
     let listed = |a: &agents::Agent| !rejected.iter().any(|(n, _)| *n == a.name);
-    let agents: Vec<serde_json::Value> = agents::with_disabled(cfg)
+    let every = agents::with_disabled(cfg);
+    let agents: Vec<serde_json::Value> = every
         .iter()
         .filter(|a| listed(a))
         .map(|agent| {
@@ -822,7 +821,12 @@ pub(crate) fn status_json(cfg: &config::Config) -> serde_json::Value {
                 usage.note = problem.map(str::to_string).or(usage.note);
                 usage
             });
-            agent_status_json(&agent.name, agent.path.is_some(), enabled, usage.as_ref())
+            let mut status =
+                agent_status_json(&agent.name, agent.path.is_some(), enabled, usage.as_ref());
+            if agent.path.is_none() {
+                status["note"] = agents::missing_note(agent, &every).into();
+            }
+            status
         })
         .collect();
     let queued = std::fs::read_to_string(night::queue_path()).unwrap_or_default();

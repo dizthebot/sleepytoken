@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- With `agy` on your `PATH` and no `gemini`, `status` and the page say `not installed · personal Google accounts use agy`. Google moved free, Pro and Ultra accounts from Gemini CLI to Antigravity CLI on 18 June 2026, and Gemini CLI stays for company licenses and API keys. Before, it only said `not installed`, as if something was missing (#658, asked by @emirusahin).
 - Grok Build's own limit messages, like `You've reached your free Grok Build usage limit for now` or `Grok Build usage balance exhausted`, now count as a limit: Grok waits and the task goes back in the queue. Before, they were ordinary failures (#5).
 - Ideas from Grok come from `~/.grok/sessions/.../prompt_history.jsonl` instead of every JSON file under `~/.grok`, read one session at a time, with the repository each session ran in and without sleepytoken's own runs. Before, plugin and memtrace files under `~/.grok` could be read as sessions (#5).
 - A `config.toml` that starts with a byte order mark, as PowerShell 5.1 writes UTF-8 with `Set-Content -Encoding UTF8`, still loads. Before, parsing failed on the mark.

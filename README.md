@@ -135,7 +135,7 @@ Every agent installed on your `PATH` takes part. Each one runs headless, in the 
 | --- | --- | --- |
 | Claude Code | `claude -p`, edits accepted, `Bash` allowed with `git push`, `gh`, `npm publish` and `cargo publish` blocked (`sandbox = true` adds its sandbox) | `claude -p "/usage"`: 5-hour and weekly windows, used percent and reset time; its session logs: limit messages |
 | Codex | `codex exec --sandbox workspace-write`, network access on (`network = false` turns it off) | its session files: 5-hour and weekly windows, used percent and reset time |
-| Gemini CLI | `gemini --approval-mode yolo`, nothing blocked | its quota message; with `daily_requests` set, an estimate from the replies in its session files over the last 24 hours (it stores no quota itself) |
+| Gemini CLI, with a company license or an API key ([personal Google accounts moved to `agy`](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/) in June 2026) | `gemini --approval-mode yolo`, nothing blocked | its quota message; with `daily_requests` set, an estimate from the replies in its session files over the last 24 hours (it stores no quota itself) |
 | Antigravity CLI (`agy`) | `agy -p --mode accept-edits --sandbox`, `proceed-in-sandbox`, `git push`, `gh` and publishing denied | `agy usage --json`: 5-hour and weekly windows, remaining percent and reset time |
 | Grok CLI | `grok -p` | its limit message |
 | Cursor | `cursor-agent -p --force`, nothing blocked | its limit message |

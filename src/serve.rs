@@ -679,7 +679,7 @@ async function loadStatus() {
     const left = document.createElement('td'); left.className = 'num';
     const week = document.createElement('td'); week.className = 'num';
     const note = document.createElement('td'); note.className = 'muted';
-    if (!agent.installed) { note.textContent = 'not installed'; }
+    if (!agent.installed) { note.textContent = agent.note; }
     else if (!agent.enabled) { note.textContent = 'disabled in the config'; }
     else { note.textContent = esc(agent.note); left.innerHTML = percent(agent.left_percent); week.innerHTML = percent(agent.weekly_left_percent); }
     row.append(name, left, week, note);

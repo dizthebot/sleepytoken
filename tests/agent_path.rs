@@ -45,3 +45,50 @@ fn custom_agent_under_home_is_installed() {
     assert!(!line.contains("not installed"), "{line}");
     assert!(line.contains("runs until mine says stop"), "{line}");
 }
+
+#[test]
+fn status_says_why_gemini_is_missing_next_to_agy() {
+    let status = |with_agy: bool, args: &[&str]| {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path();
+        let bin = home.join("bin");
+        std::fs::create_dir(&bin).unwrap();
+        if with_agy {
+            let agy = bin.join("agy");
+            std::fs::write(&agy, "#!/bin/sh\necho '{}'\n").unwrap();
+            std::fs::set_permissions(&agy, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let output = common::sleepytoken(home)
+            .env("SLEEPYTOKEN_HOME", home.join("state"))
+            .env("PATH", &bin)
+            .env("NO_COLOR", "1")
+            .arg("status")
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let gemini = |stdout: &str| {
+        let line = stdout
+            .lines()
+            .find(|l| l.trim_start().starts_with("gemini "));
+        line.unwrap_or_else(|| panic!("no gemini line in {stdout}"))
+            .trim()
+            .to_string()
+    };
+    assert_eq!(
+        gemini(&status(true, &[])),
+        "gemini   not installed · personal Google accounts use agy"
+    );
+    assert_eq!(gemini(&status(false, &[])), "gemini   not installed");
+
+    let json: serde_json::Value = serde_json::from_str(&status(true, &["--json"])).unwrap();
+    let agents = json["agents"].as_array().unwrap();
+    let agent = agents.iter().find(|a| a["name"] == "gemini").unwrap();
+    assert_eq!(agent["installed"], false);
+    assert_eq!(
+        agent["note"],
+        "not installed · personal Google accounts use agy"
+    );
+}

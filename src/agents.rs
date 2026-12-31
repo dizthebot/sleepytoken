@@ -325,6 +325,15 @@ pub fn is_disabled(cfg: &Config, name: &str) -> bool {
     cfg.agents.get(name).and_then(|o| o.enabled) == Some(false)
 }
 
+pub fn missing_note(agent: &Agent, agents: &[Agent]) -> &'static str {
+    let has_agy = agents.iter().any(|a| a.name == "agy" && a.path.is_some());
+    if agent.name == "gemini" && has_agy {
+        "not installed · personal Google accounts use agy"
+    } else {
+        "not installed"
+    }
+}
+
 /// Every known agent, including the ones turned off in the config, for `status` to list.
 pub fn with_disabled(cfg: &Config) -> Vec<Agent> {
     let mut out: Vec<Agent> = BUILTINS.iter().map(|b| make(b, b.name, None)).collect();
