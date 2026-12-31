@@ -237,6 +237,22 @@ fn a_database_unrelated_projects_share_has_no_folder() {
 }
 
 #[test]
+fn a_database_shared_under_two_spellings_has_no_folder() {
+    let root = tempfile::tempdir().unwrap();
+    let app = root.path().join("app");
+    let other = root.path().join("other");
+    create(&app.join(".crush"));
+    std::fs::create_dir_all(&other).unwrap();
+    let data = data_dir(&vars(&[]), root.path());
+    let respelled = other.join("..").join("app").join(".crush");
+    list(&data, &[(&app, &app.join(".crush")), (&other, &respelled)]);
+    assert_eq!(
+        databases(&vars(&[]), root.path()).unwrap(),
+        [(app.join(".crush").join("crush.db"), None)]
+    );
+}
+
+#[test]
 fn a_projects_json_that_cannot_be_read_is_reported() {
     let root = tempfile::tempdir().unwrap();
     let data = data_dir(&vars(&[]), root.path());
