@@ -288,11 +288,14 @@ fn clock_reset<Tz: TimeZone>(
     }
     let today = now.date_naive();
     // A reset time that just passed (often the same minute) means the window is
-    // about to open, not that it opens tomorrow. Try again shortly.
-    if wall_clock(tz, today.and_time(time))
-        .last()
-        .is_some_and(|t| *t <= now && now.clone() - t.clone() < Duration::minutes(30))
-    {
+    // about to open, not that it opens tomorrow. Try again shortly. Just after
+    // midnight, that time was yesterday's.
+    let just_passed = |date: chrono::NaiveDate| {
+        wall_clock(tz, date.and_time(time))
+            .last()
+            .is_some_and(|t| *t <= now && now.clone() - t.clone() < Duration::minutes(30))
+    };
+    if just_passed(today) || today.pred_opt().is_some_and(just_passed) {
         return Some(now.with_timezone(&Local) + Duration::minutes(5));
     }
     // The first time this clock time comes round after now: later today, or on
@@ -381,6 +384,21 @@ mod tests {
         let now = Local.with_ymd_and_hms(2026, 12, 8, 23, 50, 0).unwrap();
         let t = parse_reset("try again at 1:04 AM.", now).unwrap();
         assert_eq!(t, Local.with_ymd_and_hms(2026, 12, 9, 1, 4, 0).unwrap());
+    }
+
+    #[test]
+    fn a_reset_time_that_passed_just_before_midnight_means_soon() {
+        let now = Local.with_ymd_and_hms(2026, 12, 9, 0, 0, 5).unwrap();
+        let t = parse_reset("resets 11:59 PM", now).unwrap();
+        assert_eq!(t, now + Duration::minutes(5));
+        // In the zone the message names: 12:10am in New York.
+        let now = zoned(chrono_tz::UTC, 2026, 12, 9, 5, 10);
+        let t = parse_reset("resets 11:59pm ET", now).unwrap();
+        assert_eq!(t, now + Duration::minutes(5));
+        // Half an hour on, it is tonight's.
+        let now = Local.with_ymd_and_hms(2026, 12, 9, 0, 29, 0).unwrap();
+        let t = parse_reset("resets 11:59 PM", now).unwrap();
+        assert_eq!(t, Local.with_ymd_and_hms(2026, 12, 9, 23, 59, 0).unwrap());
     }
 
     #[test]
