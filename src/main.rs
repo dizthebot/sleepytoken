@@ -520,7 +520,18 @@ fn real_main(cli: Cli) -> Result<()> {
                 }
                 let _ = std::io::stdout().flush();
                 let usage = usage::read(agent);
-                ui::safe_println!("{}", night::usage_line(agent, &usage));
+                if agents::works(&cfg, &agent.name) {
+                    ui::safe_println!("{}", night::usage_line(agent, &usage));
+                } else if usage.min_left_percent().is_none() && usage.blocked_until.is_none() {
+                    // With nothing to report, the usage line would say it "runs until" a limit.
+                    ui::safe_println!("{}", ui::dim("ideas only (work = false)"));
+                } else {
+                    ui::safe_println!(
+                        "{}{}",
+                        night::usage_line(agent, &usage),
+                        ui::dim(" · ideas only (work = false)")
+                    );
+                }
             }
             let queued = std::fs::read_to_string(night::queue_path()).unwrap_or_default();
             let n = tasks::queue_items(&queued).len();
@@ -826,6 +837,7 @@ pub(crate) fn status_json(cfg: &config::Config) -> serde_json::Value {
             if agent.path.is_none() {
                 status["note"] = agents::missing_note(agent, &every).into();
             }
+            status["work"] = agents::works(cfg, &agent.name).into();
             status
         })
         .collect();
