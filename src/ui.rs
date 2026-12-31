@@ -113,9 +113,13 @@ pub(crate) fn strip_ansi(t: &str) -> String {
                     prev = c;
                 }
             }
-            // A charset switch names one more character.
-            Some('(' | ')' | '*' | '+') => {
-                chars.next();
+            // Intermediate bytes (charset switches and the like), then one final byte.
+            Some(' '..='/') => {
+                for c in chars.by_ref() {
+                    if !(' '..='/').contains(&c) {
+                        break;
+                    }
+                }
             }
             // Any other escape is two characters, or a trailing ESC on its own.
             _ => {}
@@ -204,6 +208,8 @@ mod tests {
         // An OSC title ends at BEL.
         assert_eq!(strip_ansi("\x1b]0;My Title\x07hello"), "hello");
         assert_eq!(strip_ansi("\x1b(Bhello"), "hello");
+        assert_eq!(strip_ansi("\x1b%Ghello"), "hello");
+        assert_eq!(strip_ansi("\x1b-Ahello"), "hello");
         assert_eq!(strip_ansi("plain"), "plain");
     }
 
