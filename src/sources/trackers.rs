@@ -156,6 +156,7 @@ fn target_on<'a>(entry: &'a str, active_host: &str) -> Option<(&'a str, u64)> {
             && p.chars()
                 .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
     };
+    let number = number.trim_end_matches('/');
     let digits = number.bytes().all(|b| b.is_ascii_digit());
     let number = number.parse().ok().filter(|n| digits && *n > 0)?;
     (part(owner) && part(name)).then_some((repo, number))
@@ -828,6 +829,7 @@ mod tests {
             "Me/app#12",
             "HTTPS://WWW.GITHUB.COM/me/app/issues/12",
             " me/app#12 ",
+            "me/app#12/",
             "https://github.com/Me/app/issues/12",
             " https://github.com/me/app/issues/12/ ",
             "http://www.github.com/me/app/issues/12#issuecomment-4",
