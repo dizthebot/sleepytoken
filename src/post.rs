@@ -57,13 +57,14 @@ impl Draft {
 /// The first GitHub issue or pull request URL in `text`, as a task's `TASK.md` quotes it.
 pub fn issue_in(text: &str) -> Option<String> {
     let mut found: Option<(usize, String)> = None;
+    let lower = text.to_ascii_lowercase();
     for mark in [
         "https://github.com/",
         "http://github.com/",
         "https://www.github.com/",
         "http://www.github.com/",
     ] {
-        for (at, _) in text.match_indices(mark) {
+        for (at, _) in lower.match_indices(mark) {
             let rest = &text[at..];
             let end = rest
                 .find(|c: char| {
@@ -86,14 +87,17 @@ pub fn issue_in(text: &str) -> Option<String> {
 /// A GitHub issue URL in the one shape `gh issue comment` takes, without query or fragment.
 pub fn parse_issue(url: &str) -> Option<String> {
     let url = url.trim();
-    let rest = url
-        .strip_prefix("https://github.com/")
-        .or_else(|| url.strip_prefix("http://github.com/"))
-        .or_else(|| url.strip_prefix("https://www.github.com/"))
-        .or_else(|| url.strip_prefix("http://www.github.com/"))?;
-    let rest = rest.split(['?', '#']).next().unwrap_or(rest);
-    let rest = rest.trim_end_matches('/');
-    let mut parts = rest.split('/');
+    let (scheme, after) = url.split_once("://")?;
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+        return None;
+    }
+    let after = after.split(['?', '#']).next().unwrap_or(after);
+    let after = after.trim_end_matches('/');
+    let (host, path) = after.split_once('/')?;
+    if !host.eq_ignore_ascii_case("github.com") && !host.eq_ignore_ascii_case("www.github.com") {
+        return None;
+    }
+    let mut parts = path.split('/');
     let owner = parts.next()?;
     let repo = parts.next()?.trim_end_matches(".git");
     let kind = parts.next()?;
@@ -214,6 +218,14 @@ mod tests {
             parse_issue("https://github.com/acme/api/issues/12/").as_deref(),
             Some("https://github.com/acme/api/issues/12")
         );
+        assert_eq!(
+            parse_issue("https://GitHub.com/acme/api/issues/12").as_deref(),
+            Some("https://github.com/acme/api/issues/12")
+        );
+        assert_eq!(
+            parse_issue("HTTPS://WWW.GITHUB.COM/acme/api/pull/9").as_deref(),
+            Some("https://github.com/acme/api/pull/9")
+        );
         // A repository, a blob, another host and a missing number are not comments to post.
         for no in [
             "https://github.com/acme/api",
@@ -239,6 +251,10 @@ mod tests {
         assert_eq!(
             issue_in(prose).as_deref(),
             Some("https://github.com/acme/api/pull/77")
+        );
+        assert_eq!(
+            issue_in("see HTTPS://GitHub.com/acme/web/issues/451 in the log").as_deref(),
+            Some("https://github.com/acme/web/issues/451")
         );
         assert_eq!(issue_in("no links here"), None);
         let www = "see (https://www.github.com/acme/web/issues/451) first.";
