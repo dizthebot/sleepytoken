@@ -103,7 +103,8 @@ pub fn parse_issue(url: &str) -> Option<String> {
     let kind = parts.next()?;
     let number = parts.next()?;
     let end = parts.next();
-    if !matches!(kind, "issues" | "pull") || end.is_some() {
+    let kind = kind.to_ascii_lowercase();
+    if !matches!(kind.as_str(), "issues" | "pull") || end.is_some() {
         return None;
     }
     let shaped = |s: &str| {
@@ -224,6 +225,11 @@ mod tests {
         );
         assert_eq!(
             parse_issue("HTTPS://WWW.GITHUB.COM/acme/api/pull/9").as_deref(),
+            parse_issue("https://github.com/acme/api/Issues/12").as_deref(),
+            Some("https://github.com/acme/api/issues/12")
+        );
+        assert_eq!(
+            parse_issue("https://github.com/acme/api/PULL/9").as_deref(),
             Some("https://github.com/acme/api/pull/9")
         );
         // A repository, a blob, another host and a missing number are not comments to post.
