@@ -178,9 +178,11 @@ pub fn parse_reset(text: &str, now: DateTime<Local>) -> Option<DateTime<Local>> 
         return reset;
     }
 
+    // After a space, `am` can have up to four letters glued to it, like `amCEST`. A longer
+    // word, like `America/New_York` or `amendments`, is not `am`.
     let clock = re(
         &CLOCK,
-        r"(?i)(?:resets?|reset at|try again at|retry at|available at|until)\s+(?:on\s+)?(?:at\s+)?(?:(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?,?\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)?(?:\s*\(([^()\s]+)\)|\s+([a-z]+/[a-z0-9_+\-/]+)\b|\s+(utc|gmt|[ecmp][sd]?t)(?:([+-])(\d{1,2})(?::?(\d{2}))?)?\b)?",
+        r"(?i)(?:resets?|reset at|try again at|retry at|available at|until)\s+(?:on\s+)?(?:at\s+)?(?:(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?,?\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?(?:\s*(p\.?m\.?|\Ba\.?m\.?|a\.?m(?:\.|[a-z]{0,4}\b)))?(?:\s*\(([^()\s]+)\)|\s+([a-z]+/[a-z0-9_+\-/]+)\b|\s*(utc|gmt|z|[ecmp][sd]?t)(?:([+-])(\d{1,2})(?::?(\d{2}))?)?\b)?",
     )?;
     clock
         .captures_iter(text)
@@ -1010,6 +1012,78 @@ mod tests {
             ("resets 7pm GMT", zoned(chrono_tz::UTC, 2026, 12, 8, 19, 0)),
         ] {
             assert_eq!(parse_reset(text, now), Some(want), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_24_hour_clock_reset_is_read_in_the_zone_it_names() {
+        use chrono_tz::America::{Los_Angeles, New_York};
+        let utc = |d, h, mi| zoned(chrono_tz::UTC, 2026, 12, d, h, mi);
+        let now = utc(8, 13, 0);
+        for (text, want) in [
+            ("resets at 09:00 PT", zoned(Los_Angeles, 2026, 12, 8, 9, 0)),
+            ("resets at 14:30 GMT-5", utc(8, 19, 30)),
+            (
+                "resets at 14:30 America/New_York",
+                zoned(New_York, 2026, 12, 8, 14, 30),
+            ),
+            // The `Am` of `America` is not `am`: 12:30 is not 00:30.
+            (
+                "resets at 12:30 America/New_York",
+                zoned(New_York, 2026, 12, 8, 12, 30),
+            ),
+            ("resets at 14:30 UTC", utc(8, 14, 30)),
+            ("resets Dec 15 at 14:30 UTC", utc(15, 14, 30)),
+        ] {
+            assert_eq!(parse_reset(text, now), Some(want), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_clock_reset_with_a_bare_z_is_utc() {
+        let utc = |h, mi| zoned(chrono_tz::UTC, 2026, 12, 8, h, mi);
+        let now = utc(13, 0);
+        for (text, want) in [
+            ("resets at 14:30Z", utc(14, 30)),
+            ("resets at 14:30 Z", utc(14, 30)),
+            ("resets 3pm Z", utc(15, 0)),
+        ] {
+            assert_eq!(parse_reset(text, now), Some(want), "{text}");
+        }
+        // A word that starts with `z` is not a zone, so the time is local.
+        assert_eq!(
+            parse_reset("resets 3pm zero", now),
+            parse_reset("resets 3pm", now)
+        );
+    }
+
+    #[test]
+    fn a_word_that_starts_with_am_is_not_am() {
+        let now = zoned(chrono_tz::UTC, 2026, 12, 8, 13, 0);
+        assert_eq!(
+            parse_reset("limit reached until 3 amendments are done", now),
+            None
+        );
+        // `p.m.` with its dots still is, and the zone after it is read.
+        assert_eq!(
+            parse_reset("resets at 2:30 p.m. ET", now),
+            Some(zoned(chrono_tz::America::New_York, 2026, 12, 8, 14, 30))
+        );
+    }
+
+    #[test]
+    fn am_and_pm_count_with_text_right_after_them() {
+        let now = zoned(chrono_tz::UTC, 2026, 12, 8, 13, 0);
+        for (text, same_as) in [
+            ("resets at 3:00pmET", "resets at 3:00pm ET"),
+            ("resets 3pmET", "resets 3pm ET"),
+            ("resets at 12:00amET", "resets at 12:00am ET"),
+            // Not zones this reads, so the time is local, but still in the right half of the day.
+            ("resets at 3:00 pmIST", "resets at 3:00 pm"),
+            ("resets at 12:30 amCEST", "resets at 12:30 am"),
+            ("resets at 12:30amEastern", "resets at 12:30am"),
+        ] {
+            assert_eq!(parse_reset(text, now), parse_reset(same_as, now), "{text}");
         }
     }
 
