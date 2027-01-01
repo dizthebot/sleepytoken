@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A 24-hour reset time followed by its zone, like `resets at 14:30 UTC`, `resets at 09:00 PT` or `resets at 14:30 America/New_York`, is read in that zone, as `3pm UTC` already is, and so is a bare `Z`, like `14:30Z`. Before, the zone was dropped and the time was read as this machine's, and `12:30 America/New_York` became 00:30, because the `Am` of `America` was taken for `am`.
 - With `agy` on your `PATH` and no `gemini`, `status` and the page say `not installed · personal Google accounts use agy`. Google moved free, Pro and Ultra accounts from Gemini CLI to Antigravity CLI on 18 June 2026, and Gemini CLI stays for company licenses and API keys. Before, it only said `not installed`, as if something was missing (#658, asked by @emirusahin).
 - `sleepytoken --version` names the branch and commit a build from a git checkout came from, like `sleepytoken 1.1.0 (develop ae4551c)`, with `-dirty` for uncommitted changes. Before, every build of a version looked the same.
 - `work = false` under `[agents.<name>]` keeps an agent for ideas only: its sessions are still read, but a night never starts it, neither to pick work nor to do it, and the other agents take the tasks. `status`, the page and `sleepytoken config` say so, and `status --json` has a `work` field for each agent. Before, the only way to keep an agent from working was `enabled = false`, which also dropped its ideas.
