@@ -225,6 +225,9 @@ mod tests {
         );
         assert_eq!(
             parse_issue("HTTPS://WWW.GITHUB.COM/acme/api/pull/9").as_deref(),
+            Some("https://github.com/acme/api/pull/9")
+        );
+        assert_eq!(
             parse_issue("https://github.com/acme/api/Issues/12").as_deref(),
             Some("https://github.com/acme/api/issues/12")
         );
